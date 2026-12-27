@@ -1,0 +1,26 @@
+menu "Beacon hunt"
+
+    config HUNT_LED_GPIO
+        int "LED data GPIO, to DIN of the first TM1926D"
+        default 13
+
+    config HUNT_SDA_GPIO
+        int "Display SDA GPIO"
+        default 21
+
+    config HUNT_SCL_GPIO
+        int "Display SCL GPIO"
+        default 22
+
+    config HUNT_DISPLAY_ADDRESS
+        hex "Display I2C address"
+        default 0x3C
+
+    config HUNT_BUTTON_GPIO
+        int "Button GPIO, connected to ground when pressed"
+        default 27
+        help
+            Not GPIO 0: holding that one at power-on starts the chip's
+            bootloader instead of the toy.
+
+endmenu

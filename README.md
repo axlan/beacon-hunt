@@ -1,0 +1,88 @@
+# Beacon hunt
+
+A scavenger hunt toy. It searches for one Bluetooth beacon at a time and shows
+how close it is on a bar of 84 LEDs: the longer the bar, the hotter. The button
+selects the next beacon, whose icon is on the display.
+
+One faint LED running along the bar means the beacon is not heard at all.
+
+It is built on [esp-pet-framework](../esp-pet-framework), which must be next to
+this folder and provides setup, settings, updates and recovery.
+
+## Hardware
+
+| Part | ESP32 pin |
+|---|---|
+| LED data, to DIN of the first of 7 TM1926D | GPIO 13 |
+| SSD1306 display, 128x64, address 0x3C | SDA 21, SCL 22 |
+| Button, to ground | GPIO 27 |
+
+Change them in the menu *Beacon hunt* of `menuconfig`.
+
+- **Level shifter:** the TM1926D needs at least 3.5 V for a high input when it
+  runs at 5 V, and an ESP32 gives 3.3 V. Use a 5 V 74HCT or 74AHCT gate for the data line.
+- **LED order:** the bar follows OUTR1, OUTG1, OUTB1, OUTR2 ... OUTB4 of the
+  first chip, then the next one. `espet cmd DEVICE led index=0` lights one LED.
+- **Power:** all 84 LEDs at 17 mA draw about 1.4 A in pulses, whatever the
+  `brightness`, which only sets how long the pulses are.
+- **Until the toy has started**, the chips light every third output (blue) by themselves.
+
+## Your beacons
+
+The list in `main/beacons.c` has **examples to replace**. Each beacon has a label,
+an icon and one of these:
+
+| | |
+|---|---|
+| `.name` | The name it advertises, in full |
+| `.ibeacon` | `"uuid"`, `"uuid/major"` or `"uuid/major/minor"` |
+| `.mac` | Its address. Phones and most trackers change theirs, so this does not work for them |
+
+`espet cmd DEVICE nearby` lists what is around with all three. Icons are drawn as
+text in `main/icons.h`.
+
+## Build and set up
+
+Give the setup network a password first, or anyone near the toy can change its
+settings and firmware. It opens whenever the toy has no WiFi for 3 minutes, so
+always during a hunt away from home. Use 8 to 63 characters:
+
+```sh
+echo 'CONFIG_PET_SETUP_AP_PASSWORD="your password"' > sdkconfig.local
+```
+
+This file is not in git. After changing it, delete `sdkconfig` and build again.
+
+```sh
+cd ../esp-pet-framework
+PORT=/dev/ttyUSB0 scripts/idf.sh ../beacon-hunt build flash
+uv run --project host espet setup --port /dev/ttyUSB0
+```
+
+Later updates go over WiFi:
+`espet ota ../beacon-hunt/build/beacon-hunt.bin -d beacon-hunt`
+
+## Tuning
+
+Settings, for example `espet config set beacon-hunt rssi_near=-50`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `rssi_far` | -95 | Signal in dBm at which the bar is empty |
+| `rssi_near` | -45 | Signal at which it is full |
+| `smooth_ms` | 1000 | Longer is steadier but slower |
+| `lost_ms` | 5000 | Silence after which a beacon counts as out of range |
+| `brightness` | 40 | 1 to 255 |
+
+Hold the toy next to a beacon and read `espet cmd DEVICE hunt` to find a good
+`rssi_near`. Beacons that send several times a second work best: with one that
+sends every few seconds, the bar lags.
+
+## Tests
+
+The matching, smoothing and drawing run on the PC, and check your beacon list:
+
+```sh
+cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir build-tests
+build-tests/test_game icons   # shows the icons
+```
