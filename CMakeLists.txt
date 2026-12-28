@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
-# esp-pet-framework is expected next to this repository.
-set(PET ${CMAKE_CURRENT_LIST_DIR}/../esp-pet-framework/components/esp_pet)
+# A git submodule. If it is missing: git submodule update --init
+set(PET ${CMAKE_CURRENT_LIST_DIR}/esp-pet-framework/components/esp_pet)
 set(SDKCONFIG_DEFAULTS "${PET}/sdkconfig.pet.defaults;${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults")
 set(PROJECT_VER "0.1.0")
 # Not in git: the password of the setup network. See the README.

@@ -6,8 +6,9 @@ selects the next beacon, whose icon is on the display.
 
 One faint LED running along the bar means the beacon is not heard at all.
 
-It is built on [esp-pet-framework](../esp-pet-framework), which must be next to
-this folder and provides setup, settings, updates and recovery.
+It is built on [esp-pet-framework](https://github.com/axlan/eps-pet-framework),
+which provides setup, settings, updates and recovery. It is a git submodule, so
+after cloning this repository, run `git submodule update --init`.
 
 ## Hardware
 
@@ -54,13 +55,15 @@ echo 'CONFIG_PET_SETUP_AP_PASSWORD="your password"' > sdkconfig.local
 This file is not in git. After changing it, delete `sdkconfig` and build again.
 
 ```sh
-cd ../esp-pet-framework
-PORT=/dev/ttyUSB0 scripts/idf.sh ../beacon-hunt build flash
-uv run --project host espet setup --port /dev/ttyUSB0
+PORT=/dev/ttyUSB0 esp-pet-framework/scripts/idf.sh .. build flash
+uv run --project esp-pet-framework/host espet setup --port /dev/ttyUSB0
 ```
 
 Later updates go over WiFi:
-`espet ota ../beacon-hunt/build/beacon-hunt.bin -d beacon-hunt`
+`espet ota build/beacon-hunt.bin -d beacon-hunt`
+
+To get a newer framework, run `git submodule update --remote`, delete `sdkconfig`
+so that changed defaults apply, then build, test and commit the submodule.
 
 ## Tuning
 
