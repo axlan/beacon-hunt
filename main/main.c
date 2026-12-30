@@ -4,11 +4,11 @@
 #include <string.h>
 
 #include "beacons.h"
+#include "clock.h"
 #include "display.h"
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "esp_pet.h"
-#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "heat.h"
@@ -19,20 +19,12 @@
 static const char *TAG = "hunt";
 #define FRAME_MS 40
 
-static const pet_setting_t RSSI_FAR = {
-    .key = "rssi_far", .type = PET_INT, .help = "Signal in dBm at which the bar is empty", .def = "-95", .min = -120, .max = -1,
-};
-static const pet_setting_t RSSI_NEAR = {
-    .key = "rssi_near", .type = PET_INT, .help = "Signal in dBm at which the bar is full", .def = "-45", .min = -120, .max = -1,
-};
-static const pet_setting_t BRIGHTNESS = {
-    .key = "brightness", .type = PET_INT, .help = "Brightness of the LEDs", .def = "40", .min = 1, .max = 255,
-};
-static const pet_setting_t SMOOTH_MS = {
-    .key = "smooth_ms", .type = PET_INT, .help = "Longer is steadier but slower", .def = "1000", .min = 0, .max = 10000,
-};
-static const pet_setting_t LOST_MS = {
-    .key = "lost_ms", .type = PET_INT, .help = "Silence after which a beacon counts as out of range", .def = "5000", .min = 500, .max = 60000,
+static const pet_setting_t SETTINGS[] = {
+    {.key = "rssi_far", .type = PET_INT, .help = "Signal in dBm at which the bar is empty", .def = "-95", .min = -120, .max = -1},
+    {.key = "rssi_near", .type = PET_INT, .help = "Signal in dBm at which the bar is full", .def = "-45", .min = -120, .max = -1},
+    {.key = "brightness", .type = PET_INT, .help = "Brightness of the LEDs", .def = "40", .min = 1, .max = 255},
+    {.key = "smooth_ms", .type = PET_INT, .help = "Longer is steadier but slower", .def = "1000", .min = 0, .max = 10000},
+    {.key = "lost_ms", .type = PET_INT, .help = "Silence after which a beacon counts as out of range", .def = "5000", .min = 500, .max = 60000},
 };
 
 // Between the commands and the game task.
@@ -40,8 +32,8 @@ static atomic_int s_target;               // index of the selected beacon
 static atomic_int s_rssi, s_level;        // smoothed dBm and percent, -1: not heard
 static atomic_int s_test_led = -1;
 static atomic_uint s_test_until;
+static pet_health_t s_health = -1;
 
-static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 static bool button_down(void) { return gpio_get_level(CONFIG_HUNT_BUTTON_GPIO) == 0; }
 
 static esp_err_t cmd_hunt(const cJSON *args, cJSON *result, void *ctx)
@@ -62,18 +54,12 @@ static esp_err_t cmd_hunt(const cJSON *args, cJSON *result, void *ctx)
     return ESP_OK;
 }
 static const pet_arg_t HUNT_ARGS[] = {{"target", PET_INT, "Select this beacon, counting from 0", false}};
-static const pet_command_t HUNT = {
-    .name = "hunt", .help = "Show or select what is being searched for", .args = HUNT_ARGS, .arg_count = 1, .handler = cmd_hunt,
-};
 
 static esp_err_t cmd_nearby(const cJSON *args, cJSON *result, void *ctx)
 {
     ble_scan_nearby(cJSON_AddArrayToObject(result, "beacons"));
     return ESP_OK;
 }
-static const pet_command_t NEARBY = {
-    .name = "nearby", .help = "List the Bluetooth devices heard in the last 10 seconds", .handler = cmd_nearby,
-};
 
 static esp_err_t cmd_led(const cJSON *args, cJSON *result, void *ctx)
 {
@@ -84,15 +70,17 @@ static esp_err_t cmd_led(const cJSON *args, cJSON *result, void *ctx)
     return ESP_OK;
 }
 static const pet_arg_t LED_ARGS[] = {{"index", PET_INT, "0 to 83", true}};
-static const pet_command_t LED = {
-    .name = "led", .help = "Light one LED for 3 seconds, to check the wiring", .args = LED_ARGS, .arg_count = 1, .handler = cmd_led,
+
+static const pet_command_t COMMANDS[] = {
+    {.name = "hunt", .help = "Show or select what is being searched for", .args = HUNT_ARGS, .arg_count = 1, .handler = cmd_hunt},
+    {.name = "nearby", .help = "List the Bluetooth devices heard in the last 10 seconds", .handler = cmd_nearby},
+    {.name = "led", .help = "Light one LED for 3 seconds, to check the wiring", .args = LED_ARGS, .arg_count = 1, .handler = cmd_led},
 };
 
-static void select_beacon(int target, heat_t *heat)
+static void select_beacon(int target)
 {
     const beacon_t *b = &BEACONS[target];
     ESP_LOGI(TAG, "searching for %s", b->label);
-    *heat = (heat_t){0};
     ble_scan_select(b);
     static screen_t screen;
     memset(screen, 0, sizeof(screen));
@@ -104,26 +92,29 @@ static void select_beacon(int target, heat_t *heat)
 // release, which hides that the contacts bounce.
 static bool button_pressed(void)
 {
-    static bool down, last;
+    static bool last_confirmed, last_look;
     bool look = button_down(), pressed = false;
-    if (look == last && look != down) {
-        down = look;
-        pressed = down;
+    if (look == last_look && look != last_confirmed) {
+        last_confirmed = look;
+        pressed = last_confirmed;
     }
-    last = look;
+    last_look = look;
     return pressed;
 }
 
 static void game_task(void *arg)
 {
-    pet_health_t health = (pet_health_t)(intptr_t)arg;
     heat_t heat = {0};
-    int shown = -1;
+    int shown_target = -1;  // none yet, so that the first one is selected
     TickType_t wake = xTaskGetTickCount();
     for (;;) {
         if (button_pressed()) s_target = (s_target + 1) % BEACON_COUNT;
         int target = s_target;
-        if (target != shown) select_beacon(shown = target, &heat);
+        if (target != shown_target) {
+            heat = (heat_t){0};
+            select_beacon(target);
+            shown_target = target;
+        }
 
         uint32_t now = now_ms();
         int rssi, smooth = pet_get_int("smooth_ms");
@@ -141,7 +132,7 @@ static void game_task(void *arg)
             bar_fill(leds, LED_COUNT, level, brightness, now);
         }
         leds_show(leds);
-        pet_health_feed(health);
+        pet_health_feed(s_health);
         // Counts from the previous wake-up, so that the pace stays even.
         xTaskDelayUntil(&wake, pdMS_TO_TICKS(FRAME_MS));
     }
@@ -153,26 +144,19 @@ static void app_start(void)
     esp_err_t err = display_init();
     if (err != ESP_OK) ESP_LOGE(TAG, "playing without a display: %s", esp_err_to_name(err));
     ESP_ERROR_CHECK(ble_scan_start());
-    pet_health_t health = pet_health_register("game", 5000);
-    xTaskCreatePinnedToCore(game_task, "game", 4096, (void *)(intptr_t)health, 6, NULL, portNUM_PROCESSORS - 1);
+    xTaskCreatePinnedToCore(game_task, "game", 4096, NULL, 6, NULL, portNUM_PROCESSORS - 1);
 }
 
 void app_main(void)
 {
+    s_health = pet_health_register("game");
+    pet_health_set_timeout(s_health, 10000);
     gpio_config_t button = {
         .pin_bit_mask = 1ULL << CONFIG_HUNT_BUTTON_GPIO, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE,
     };
     gpio_config(&button);
 
-    pet_register_setting(&RSSI_FAR);
-    pet_register_setting(&RSSI_NEAR);
-    pet_register_setting(&BRIGHTNESS);
-    pet_register_setting(&SMOOTH_MS);
-    pet_register_setting(&LOST_MS);
-    pet_register_command(&HUNT);
-    pet_register_command(&NEARBY);
-    pet_register_command(&LED);
-    pet_config_t cfg = PET_DEFAULTS("beacon-hunt", NULL);
-    cfg.app_start = app_start;
-    ESP_ERROR_CHECK(pet_start(&cfg));
+    for (size_t i = 0; i < sizeof(SETTINGS) / sizeof(SETTINGS[0]); i++) pet_register_setting(&SETTINGS[i]);
+    for (size_t i = 0; i < sizeof(COMMANDS) / sizeof(COMMANDS[0]); i++) pet_register_command(&COMMANDS[i]);
+    ESP_ERROR_CHECK(pet_start(app_start));
 }

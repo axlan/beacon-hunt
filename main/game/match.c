@@ -1,6 +1,7 @@
 #include "match.h"
 
 #include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -56,6 +57,19 @@ bool match_parse(const beacon_t *b, match_t *out)
     }
     if (!ok) out->by = MATCH_NOTHING;
     return ok;
+}
+
+void mac_format(const uint8_t m[6], char out[MAC_TEXT_SIZE])
+{
+    snprintf(out, MAC_TEXT_SIZE, "%02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2], m[3], m[4], m[5]);
+}
+
+void ibeacon_format(const uint8_t u[20], char out[IBEACON_TEXT_SIZE])
+{
+    snprintf(out, IBEACON_TEXT_SIZE,
+             "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x/%d/%d", u[0], u[1], u[2], u[3],
+             u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15], u[16] << 8 | u[17],
+             u[18] << 8 | u[19]);
 }
 
 // The next field of an advertisement: a length, a type and the data.

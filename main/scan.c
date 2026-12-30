@@ -1,14 +1,13 @@
 #include "scan.h"
 
-#include <stdio.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "clock.h"
 #include "esp_check.h"
 #include "esp_log.h"
-#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "host/ble_hs.h"
 #include "nimble/nimble_port.h"
@@ -33,9 +32,9 @@ static match_t s_match;
 static uint8_t s_mac[6];  // the last sender that matched
 static bool s_mac_known;
 static nearby_t s_nearby[NEARBY_MAX];
-static QueueHandle_t s_readings;  // int8_t
-
-static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+// The latest unread reading in dBm, 0: none. Written under the lock, so that
+// none of the previous beacon can follow a selection.
+static atomic_int s_reading;
 
 static void remember(const uint8_t mac[6], int8_t rssi, const uint8_t *adv, size_t len)
 {
@@ -85,8 +84,7 @@ static int on_gap(struct ble_gap_event *event, void *arg)
     } else {
         found = s_mac_known && !memcmp(s_mac, mac, 6);
     }
-    int8_t rssi = d->rssi;
-    if (found) xQueueSend(s_readings, &rssi, 0);
+    if (found) s_reading = d->rssi;
     xSemaphoreGive(s_lock);
     return 0;
 }
@@ -116,8 +114,7 @@ static void host_task(void *arg)
 esp_err_t ble_scan_start(void)
 {
     s_lock = xSemaphoreCreateMutex();
-    s_readings = xQueueCreate(32, sizeof(int8_t));
-    if (!s_lock || !s_readings) return ESP_ERR_NO_MEM;
+    if (!s_lock) return ESP_ERR_NO_MEM;
     ESP_RETURN_ON_ERROR(nimble_port_init(), TAG, "Bluetooth");
     ble_hs_cfg.sync_cb = start;
     ble_hs_cfg.reset_cb = on_reset;
@@ -133,15 +130,15 @@ esp_err_t ble_scan_select(const beacon_t *b)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_match = m;
     s_mac_known = false;
-    xQueueReset(s_readings);  // those of the previous beacon
+    s_reading = 0;  // that of the previous beacon
     xSemaphoreGive(s_lock);
     return ok ? ESP_OK : ESP_ERR_INVALID_ARG;
 }
 
 bool ble_scan_next(int *rssi)
 {
-    int8_t r;
-    if (xQueueReceive(s_readings, &r, 0) != pdTRUE) return false;
+    int r = atomic_exchange(&s_reading, 0);
+    if (!r) return false;
     *rssi = r;
     return true;
 }
@@ -156,19 +153,16 @@ void ble_scan_nearby(cJSON *array)
     for (int i = 0; i < NEARBY_MAX; i++) {
         const nearby_t *e = &copy[i];
         if (!e->at || now_ms() - e->at > NEARBY_MS) continue;
-        char text[64];
         cJSON *o = cJSON_CreateObject();
-        const uint8_t *m = e->mac, *u = e->ibeacon;
-        snprintf(text, sizeof(text), "%02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2], m[3], m[4], m[5]);
-        cJSON_AddStringToObject(o, "mac", text);
+        char mac[MAC_TEXT_SIZE];
+        mac_format(e->mac, mac);
+        cJSON_AddStringToObject(o, "mac", mac);
         cJSON_AddNumberToObject(o, "rssi", e->rssi);
         if (e->name[0]) cJSON_AddStringToObject(o, "name", e->name);
         if (e->has_ibeacon) {
-            snprintf(text, sizeof(text),
-                     "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x/%d/%d", u[0], u[1], u[2],
-                     u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15],
-                     u[16] << 8 | u[17], u[18] << 8 | u[19]);
-            cJSON_AddStringToObject(o, "ibeacon", text);
+            char ibeacon[IBEACON_TEXT_SIZE];
+            ibeacon_format(e->ibeacon, ibeacon);
+            cJSON_AddStringToObject(o, "ibeacon", ibeacon);
         }
         cJSON_AddItemToArray(array, o);
     }

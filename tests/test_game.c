@@ -63,6 +63,26 @@ static void refuses_bad_ids(void)
     }
 }
 
+// What `nearby` shows can be copied into the list of beacons.
+static void formats_ids(void)
+{
+    match_t m;
+    char mac[MAC_TEXT_SIZE], ibeacon[IBEACON_TEXT_SIZE];
+    mac_format(MAC, mac);
+    CHECK(!strcmp(mac, "aa:bb:cc:00:01:02"));
+    CHECK(match_parse(&(beacon_t){.mac = mac}, &m) && !memcmp(m.mac, MAC, 6));
+
+    uint8_t id[20];
+    memcpy(id, IBEACON + 9, sizeof(id));
+    ibeacon_format(id, ibeacon);
+    CHECK(!strcmp(ibeacon, UUID "/1/260"));
+    CHECK(match_parse(&(beacon_t){.ibeacon = ibeacon}, &m) && m.ibeacon_len == 20 && !memcmp(m.ibeacon, id, 20));
+    memset(id + 16, 0xFF, 4);  // the longest text
+    ibeacon_format(id, ibeacon);
+    CHECK(!strcmp(ibeacon, UUID "/65535/65535"));
+    CHECK(match_parse(&(beacon_t){.ibeacon = ibeacon}, &m) && !memcmp(m.ibeacon, id, 20));
+}
+
 static void survives_noise(void)
 {
     match_t name, ib;
@@ -150,6 +170,7 @@ int main(int argc, char **argv)
     RUN(every_beacon_is_valid);
     RUN(finds_beacons);
     RUN(refuses_bad_ids);
+    RUN(formats_ids);
     RUN(survives_noise);
     RUN(smooths_the_signal);
     RUN(fills_the_bar);
