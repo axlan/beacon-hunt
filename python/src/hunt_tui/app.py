@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from collections.abc import Callable
 
 from rich.text import Text
@@ -78,7 +79,8 @@ class HuntApp(App):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("device", nargs="?", default="beacon-hunt", help="ID, or a unique part of it (default: %(default)s)")
+    default = os.environ.get("DEVICE_ID") or "beacon-hunt"
+    parser.add_argument("device", nargs="?", default=default, help="ID, or a unique part of it (default: $DEVICE_ID, now %(default)s)")
     HuntApp(parser.parse_args().device).run()
 
 
