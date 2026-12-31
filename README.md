@@ -84,6 +84,15 @@ Hold the toy next to a beacon and read `espet cmd DEVICE hunt` to find a good
 `rssi_near`. Beacons that send several times a second work best: with one that
 sends every few seconds, the bar lags.
 
+To see the signal over time, run this. Left and right select another
+beacon. Up and down change `smooth_ms` on the toy, and with it how often it publishes:
+
+```sh
+uv run --project python hunt-tui              # or with an ID
+```
+
+It needs the MQTT broker that the toy uses, as saved with `espet init`.
+
 ## MQTT and Home Assistant
 
 Every `smooth_ms`, but at most every 200 ms, and when another beacon is selected,
@@ -114,3 +123,5 @@ The matching, smoothing and drawing run on the PC, and check your beacon list:
 cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir build-tests
 build-tests/test_game icons   # shows the icons
 ```
+
+Those of the terminal app: `uv run --project python pytest python/tests`
