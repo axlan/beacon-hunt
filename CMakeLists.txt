@@ -13,3 +13,5 @@ else()
 endif()
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(beacon-hunt)
+
+include(${PET}/app_last.cmake)
