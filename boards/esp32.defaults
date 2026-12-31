@@ -1,0 +1,6 @@
+# ESP32 with 4 MB flash. The pins are the defaults of the menu "Beacon hunt".
+CONFIG_IDF_TARGET="esp32"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="esp-pet-framework/components/esp_pet/partitions/pet_4mb.csv"
+
+# Other chips have no classic Bluetooth to leave out.
+CONFIG_BTDM_CTRL_MODE_BLE_ONLY=y
