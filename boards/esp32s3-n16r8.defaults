@@ -1,0 +1,17 @@
+# ESP32-S3 dev board, ESP32-S3R8 with 16 MB flash (N16R8).
+CONFIG_IDF_TARGET="esp32s3"
+
+# 16 MB quad flash. The largest partition table of the framework is for 8 MB, so
+# the upper half is unused.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="esp-pet-framework/components/esp_pet/partitions/pet_8mb.csv"
+
+# 8 MB PSRAM in the chip, octal. It takes GPIO 33 to 37.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+# The S3 has no GPIO 22, and 27 belongs to the flash. LED data (13) and SDA (21)
+# keep their defaults.
+CONFIG_HUNT_SCL_GPIO=47
+CONFIG_HUNT_BUTTON_GPIO=14

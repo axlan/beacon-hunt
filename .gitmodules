@@ -1,3 +1,3 @@
 [submodule "esp-pet-framework"]
 	path = esp-pet-framework
-	url = https://github.com/axlan/eps-pet-framework.git
+	url = git@github.com:axlan/esp-pet-framework.git

@@ -5,3 +5,6 @@ dependencies.lock
 sdkconfig
 sdkconfig.old
 sdkconfig.local
+__pycache__/
+.venv/
+.pytest_cache/

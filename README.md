@@ -55,9 +55,12 @@ echo 'CONFIG_PET_SETUP_AP_PASSWORD="your password"' > sdkconfig.local
 This file is not in git. After changing it, delete `sdkconfig` and build again.
 
 ```sh
-PORT=/dev/ttyUSB0 esp-pet-framework/scripts/idf.sh .. build flash
-uv run --project esp-pet-framework/host espet setup --port /dev/ttyUSB0
+. ./export.sh      # for idf.py and espet. Needs Docker and uv
+idf.py build flash
+espet setup --port $PORT
 ```
+
+The port is `/dev/ttyACM0`. For another one, set `PORT` before sourcing `export.sh`.
 
 Later updates go over WiFi:
 `espet ota build/beacon-hunt.bin -d beacon-hunt`
@@ -81,6 +84,37 @@ Hold the toy next to a beacon and read `espet cmd DEVICE hunt` to find a good
 `rssi_near`. Beacons that send several times a second work best: with one that
 sends every few seconds, the bar lags.
 
+To see the signal over time, run this. Left and right select another
+beacon. Up and down change `smooth_ms` on the toy, and with it how often it publishes:
+
+```sh
+uv run --project python hunt-tui              # or with an ID
+```
+
+It needs the MQTT broker that the toy uses, as saved with `espet init`.
+
+## MQTT and Home Assistant
+
+Every `smooth_ms`, but at most every 200 ms, and when another beacon is selected,
+the toy publishes what `espet cmd DEVICE hunt` shows to `pet/<id>/hunt`:
+
+```json
+{"target":0,"label":"key","heard":true,"rssi":-47,"percent":96,"beacons":4,"smooth_ms":1000}
+```
+
+Without a signal, `rssi` and `percent` are missing. Home Assistant finds the toy by
+itself, with these entities:
+
+| Entity | |
+|---|---|
+| Beacon | Which one to search for. Can be changed |
+| Beacon signal | In dBm. Unknown while it is not heard |
+| Closeness | 0 to 100 %, as on the bar |
+| Beacon heard | On or off |
+
+Home Assistant stores every change. To save space, exclude the signal and
+closeness from its recorder, or raise `smooth_ms`.
+
 ## Tests
 
 The matching, smoothing and drawing run on the PC, and check your beacon list:
@@ -89,3 +123,5 @@ The matching, smoothing and drawing run on the PC, and check your beacon list:
 cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir build-tests
 build-tests/test_game icons   # shows the icons
 ```
+
+Those of the terminal app: `uv run --project python pytest python/tests`
