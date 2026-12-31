@@ -55,9 +55,12 @@ echo 'CONFIG_PET_SETUP_AP_PASSWORD="your password"' > sdkconfig.local
 This file is not in git. After changing it, delete `sdkconfig` and build again.
 
 ```sh
-PORT=/dev/ttyUSB0 esp-pet-framework/scripts/idf.sh .. build flash
-uv run --project esp-pet-framework/host espet setup --port /dev/ttyUSB0
+. ./export.sh      # for idf.py and espet. Needs Docker and uv
+idf.py build flash
+espet setup --port $PORT
 ```
+
+The port is `/dev/ttyACM0`. For another one, set `PORT` before sourcing `export.sh`.
 
 Later updates go over WiFi:
 `espet ota build/beacon-hunt.bin -d beacon-hunt`
