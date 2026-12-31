@@ -13,17 +13,21 @@
 #include "freertos/task.h"
 #include "heat.h"
 #include "leds.h"
+#include "publish.h"
 #include "scan.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "hunt";
 #define FRAME_MS 40
 
+// Otherwise a long period would have to end first.
+static void smooth_changed(const char *key) { publish_now(); }
+
 static const pet_setting_t SETTINGS[] = {
     {.key = "rssi_far", .type = PET_INT, .help = "Signal in dBm at which the bar is empty", .def = "-95", .min = -120, .max = -1},
     {.key = "rssi_near", .type = PET_INT, .help = "Signal in dBm at which the bar is full", .def = "-45", .min = -120, .max = -1},
     {.key = "brightness", .type = PET_INT, .help = "Brightness of the LEDs", .def = "40", .min = 1, .max = 255},
-    {.key = "smooth_ms", .type = PET_INT, .help = "Longer is steadier but slower", .def = "1000", .min = 0, .max = 10000},
+    {.key = "smooth_ms", .type = PET_INT, .help = "Longer is steadier but slower", .def = "1000", .min = 0, .max = 10000, .on_change = smooth_changed},
     {.key = "lost_ms", .type = PET_INT, .help = "Silence after which a beacon counts as out of range", .def = "5000", .min = 500, .max = 60000},
 };
 
@@ -36,6 +40,21 @@ static pet_health_t s_health = -1;
 
 static bool button_down(void) { return gpio_get_level(CONFIG_HUNT_BUTTON_GPIO) == 0; }
 
+// The reply of the command "hunt", and what is published.
+static void add_state(cJSON *out)
+{
+    int target = s_target, level = s_level;
+    cJSON_AddNumberToObject(out, "target", target);
+    cJSON_AddStringToObject(out, "label", BEACONS[target].label);
+    cJSON_AddBoolToObject(out, "heard", level >= 0);
+    if (level >= 0) {
+        cJSON_AddNumberToObject(out, "rssi", s_rssi);
+        cJSON_AddNumberToObject(out, "percent", level);
+    }
+    cJSON_AddNumberToObject(out, "beacons", BEACON_COUNT);
+    cJSON_AddNumberToObject(out, "smooth_ms", pet_get_int("smooth_ms"));
+}
+
 static esp_err_t cmd_hunt(const cJSON *args, cJSON *result, void *ctx)
 {
     const cJSON *target = cJSON_GetObjectItem(args, "target");
@@ -44,13 +63,7 @@ static esp_err_t cmd_hunt(const cJSON *args, cJSON *result, void *ctx)
         s_target = target->valueint;
         s_level = -1;
     }
-    cJSON_AddNumberToObject(result, "target", s_target);
-    cJSON_AddStringToObject(result, "label", BEACONS[s_target].label);
-    cJSON_AddBoolToObject(result, "heard", s_level >= 0);
-    if (s_level >= 0) {
-        cJSON_AddNumberToObject(result, "rssi", s_rssi);
-        cJSON_AddNumberToObject(result, "percent", s_level);
-    }
+    add_state(result);
     return ESP_OK;
 }
 static const pet_arg_t HUNT_ARGS[] = {{"target", PET_INT, "Select this beacon, counting from 0", false}};
@@ -110,7 +123,8 @@ static void game_task(void *arg)
     for (;;) {
         if (button_pressed()) s_target = (s_target + 1) % BEACON_COUNT;
         int target = s_target;
-        if (target != shown_target) {
+        bool changed = target != shown_target;
+        if (changed) {
             heat = (heat_t){0};
             select_beacon(target);
             shown_target = target;
@@ -122,6 +136,7 @@ static void game_task(void *arg)
         float level = heat_level(&heat, now, pet_get_int("lost_ms"), pet_get_int("rssi_far"), pet_get_int("rssi_near"));
         s_rssi = (int)heat.rssi;
         s_level = level < 0 ? -1 : (int)(level * 100);
+        if (changed) publish_now();
 
         uint8_t leds[LED_COUNT] = {0};
         uint8_t brightness = pet_get_int("brightness");
@@ -145,6 +160,7 @@ static void app_start(void)
     if (err != ESP_OK) ESP_LOGE(TAG, "playing without a display: %s", esp_err_to_name(err));
     ESP_ERROR_CHECK(ble_scan_start());
     xTaskCreatePinnedToCore(game_task, "game", 4096, NULL, 6, NULL, portNUM_PROCESSORS - 1);
+    publish_start(add_state);
 }
 
 void app_main(void)
@@ -158,5 +174,6 @@ void app_main(void)
 
     for (size_t i = 0; i < sizeof(SETTINGS) / sizeof(SETTINGS[0]); i++) pet_register_setting(&SETTINGS[i]);
     for (size_t i = 0; i < sizeof(COMMANDS) / sizeof(COMMANDS[0]); i++) pet_register_command(&COMMANDS[i]);
+    publish_init();
     ESP_ERROR_CHECK(pet_start(app_start));
 }

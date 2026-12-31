@@ -84,6 +84,28 @@ Hold the toy next to a beacon and read `espet cmd DEVICE hunt` to find a good
 `rssi_near`. Beacons that send several times a second work best: with one that
 sends every few seconds, the bar lags.
 
+## MQTT and Home Assistant
+
+Every `smooth_ms`, but at most every 200 ms, and when another beacon is selected,
+the toy publishes what `espet cmd DEVICE hunt` shows to `pet/<id>/hunt`:
+
+```json
+{"target":0,"label":"key","heard":true,"rssi":-47,"percent":96,"beacons":4,"smooth_ms":1000}
+```
+
+Without a signal, `rssi` and `percent` are missing. Home Assistant finds the toy by
+itself, with these entities:
+
+| Entity | |
+|---|---|
+| Beacon | Which one to search for. Can be changed |
+| Beacon signal | In dBm. Unknown while it is not heard |
+| Closeness | 0 to 100 %, as on the bar |
+| Beacon heard | On or off |
+
+Home Assistant stores every change. To save space, exclude the signal and
+closeness from its recorder, or raise `smooth_ms`.
+
 ## Tests
 
 The matching, smoothing and drawing run on the PC, and check your beacon list:
