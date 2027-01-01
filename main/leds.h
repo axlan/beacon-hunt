@@ -1,11 +1,13 @@
-// 7 TM1926D chips in series, with one LED on each of their 12 outputs.
+// 4 TM1926D chips in series, with 12 outputs each. One LED on each output, except
+// for the last 6 of the last chip, which have none.
 #pragma once
 
 #include <stdint.h>
 
 #include "esp_err.h"
 
-#define LED_COUNT (7 * 12)
+#define LED_OUTPUTS (4 * 12)
+#define LED_COUNT 42
 
 esp_err_t leds_init(void);
 

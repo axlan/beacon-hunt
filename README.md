@@ -1,7 +1,7 @@
 # Beacon hunt
 
 A scavenger hunt toy. It searches for one Bluetooth beacon at a time and shows
-how close it is on a bar of 84 LEDs: the longer the bar, the hotter. The button
+how close it is on a bar of 42 LEDs: the longer the bar, the hotter. The button
 selects the next beacon, whose icon is on the display.
 
 One faint LED running along the bar means the beacon is not heard at all.
@@ -14,7 +14,7 @@ after cloning this repository, run `git submodule update --init`.
 
 | Part | ESP32 pin |
 |---|---|
-| LED data, to DIN of the first of 7 TM1926D | GPIO 13 |
+| LED data, to DIN of the first of 4 TM1926D | GPIO 13 |
 | SSD1306 display, 128x64, address 0x3C | SDA 21, SCL 22 |
 | Button, to ground | GPIO 27 |
 
@@ -23,8 +23,8 @@ Change them in the menu *Beacon hunt* of `menuconfig`.
 - **Level shifter:** the TM1926D needs at least 3.5 V for a high input when it
   runs at 5 V, and an ESP32 gives 3.3 V. Use a 5 V 74HCT or 74AHCT gate for the data line.
 - **LED order:** the bar follows OUTR1, OUTG1, OUTB1, OUTR2 ... OUTB4 of the
-  first chip, then the next one. `espet cmd led index=0` lights one LED.
-- **Power:** all 84 LEDs at 17 mA draw about 1.4 A in pulses, whatever the
+  first chip, then the next one. The last 6 outputs of the last chip have no LED. `espet cmd led index=0` lights one LED.
+- **Power:** all 42 LEDs at 17 mA draw about 0.7 A in pulses, whatever the
   `brightness`, which only sets how long the pulses are.
 - **Until the toy has started**, the chips light every third output (blue) by themselves.
 

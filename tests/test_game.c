@@ -123,22 +123,22 @@ static void smooths_the_signal(void)
 
 static void fills_the_bar(void)
 {
-    uint8_t b[84];
+    uint8_t b[42];
     int before = -1;
     for (int i = 0; i <= 1000; i++) {
-        bar_fill(b, 84, i / 1000.f, 200, 0);
+        bar_fill(b, 42, i / 1000.f, 200, 0);
         int sum = 0;
-        for (int j = 0; j < 84; j++) sum += b[j];
+        for (int j = 0; j < 42; j++) sum += b[j];
         CHECK(sum >= before && b[0] == 200);  // only ever grows
         before = sum;
     }
-    CHECK(b[83] == 200);
-    bar_fill(b, 84, 0.5f, 200, 0);
-    CHECK(b[41] == 200 && !b[42]);
+    CHECK(b[41] == 200);
+    bar_fill(b, 42, 0.5f, 200, 0);
+    CHECK(b[20] == 200 && !b[21]);
     for (uint32_t t = 0; t < 5000; t += 40) {
-        bar_fill(b, 84, -1, 200, t);
+        bar_fill(b, 42, -1, 200, t);
         int lit = 0;
-        for (int j = 0; j < 84; j++) lit += b[j] > 0;
+        for (int j = 0; j < 42; j++) lit += b[j] > 0;
         CHECK(lit == 1);
     }
 }

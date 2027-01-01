@@ -17,8 +17,8 @@ esp_err_t leds_init(void)
         .gpio_num = CONFIG_HUNT_LED_GPIO,
         .clk_src = RMT_CLK_SRC_DEFAULT,
         .resolution_hz = 20 * 1000 * 1000,  // 50 ns
-        // A frame is 672 bits. The rest of it is filled in while this much is
-        // being sent, so a large buffer rides out delays caused by the radio.
+        // Room for all 384 bits of a frame, so that delays caused by the radio
+        // cannot interrupt it.
         .mem_block_symbols = 384,
         .trans_queue_depth = 1,
     };
@@ -37,9 +37,10 @@ esp_err_t leds_init(void)
 // time until the next frame provides that.
 esp_err_t leds_show(const uint8_t leds[LED_COUNT])
 {
-    static uint8_t frame[LED_COUNT];  // in use until it has been sent
+    // In use until it has been sent. Outputs without an LED stay 0.
+    static uint8_t frame[LED_OUTPUTS];
     ESP_RETURN_ON_ERROR(rmt_tx_wait_all_done(s_tx, 20), TAG, "still sending");
-    memcpy(frame, leds, sizeof(frame));
+    memcpy(frame, leds, LED_COUNT);
     rmt_transmit_config_t once = {.loop_count = 0};
     return rmt_transmit(s_tx, s_encoder, frame, sizeof(frame), &once);
 }

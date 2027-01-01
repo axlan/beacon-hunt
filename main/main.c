@@ -82,7 +82,7 @@ static esp_err_t cmd_led(const cJSON *args, cJSON *result, void *ctx)
     s_test_led = i;
     return ESP_OK;
 }
-static const pet_arg_t LED_ARGS[] = {{"index", PET_INT, "0 to 83", true}};
+static const pet_arg_t LED_ARGS[] = {{"index", PET_INT, "0 to 41", true}};
 
 static const pet_command_t COMMANDS[] = {
     {.name = "hunt", .help = "Show or select what is being searched for", .args = HUNT_ARGS, .arg_count = 1, .handler = cmd_hunt},
