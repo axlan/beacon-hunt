@@ -40,6 +40,8 @@ esp_err_t display_init(void)
     ESP_RETURN_ON_ERROR(esp_lcd_new_panel_ssd1306(io, &dev, &panel), TAG, "SSD1306");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_reset(panel), TAG, "reset");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_init(panel), TAG, "init");
+    // Turned by 180 degrees, as the display is mounted. Its yellow rows are then on top.
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_mirror(panel, true, true), TAG, "mirror");
     s_panel = panel;
     // The display powers up with random contents.
     ESP_RETURN_ON_ERROR(display_show((const screen_t){0}), TAG, "clear");

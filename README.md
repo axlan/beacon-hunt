@@ -30,7 +30,8 @@ Change them in the menu *Beacon hunt* of `menuconfig`.
 
 ## Your beacons
 
-The list in `main/beacons.c` has **examples to replace**. Each beacon has a label,
+The list in `main/beacons.c` has three keys: big, medium and small. The last two have
+**example names to replace**. Each beacon has a label,
 an icon and one of these:
 
 | | |
@@ -40,7 +41,7 @@ an icon and one of these:
 | `.mac` | Its address. Phones and most trackers change theirs, so this does not work for them |
 
 `espet cmd nearby` lists what is around with all three. Icons are drawn as
-text in `main/icons.h`.
+text in `main/icons.h`. The top quarter of the display is yellow, the rest is blue.
 
 ## Build and set up
 
@@ -101,7 +102,7 @@ Every `smooth_ms`, but at most every 200 ms, and when another beacon is selected
 the toy publishes what `espet cmd hunt` shows to `pet/<id>/hunt`:
 
 ```json
-{"target":0,"label":"key","heard":true,"rssi":-47,"percent":96,"beacons":4,"smooth_ms":1000}
+{"target":0,"label":"big key","heard":true,"rssi":-47,"percent":96,"beacons":3,"smooth_ms":1000}
 ```
 
 Without a signal, `rssi` and `percent` are missing. Home Assistant finds the toy by
